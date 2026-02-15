@@ -1,0 +1,104 @@
+{
+  "subreddits": {
+    "high_signal": [
+      "SaaS",
+      "smallbusiness",
+      "webdev",
+      "entrepreneur",
+      "selfhosted",
+      "Automate",
+      "startups",
+      "indiehackers",
+      "nocode",
+      "microsaas"
+    ],
+    "niche_verticals": [
+      "realestateinvesting",
+      "freelance",
+      "ecommerce",
+      "digitalmarketing",
+      "bookkeeping",
+      "PropertyManagement",
+      "restaurateur",
+      "dentistry",
+      "therapists",
+      "lawncare"
+    ],
+    "tech_pain": [
+      "webdev",
+      "reactjs",
+      "nextjs",
+      "python",
+      "devops",
+      "sysadmin",
+      "datascience",
+      "machinelearning"
+    ]
+  },
+  "pain_keywords": [
+    "I wish there was",
+    "why is there no",
+    "I've been manually",
+    "anyone know a tool",
+    "is there a service",
+    "I'd pay for",
+    "looking for a solution",
+    "frustrated with",
+    "can't find anything",
+    "sick of doing this",
+    "wasting hours on",
+    "there has to be a better way",
+    "built a spreadsheet to",
+    "I hate that",
+    "every week I have to",
+    "does anyone else struggle with",
+    "paid $X for something that",
+    "switching from",
+    "alternative to",
+    "broke again"
+  ],
+  "exclude_keywords": [
+    "homework",
+    "assignment",
+    "exam",
+    "dating",
+    "relationship",
+    "crypto",
+    "nft",
+    "gambling"
+  ],
+  "hacker_news": {
+    "endpoints": [
+      "https://hacker-news.firebaseio.com/v0/askstories.json",
+      "https://hacker-news.firebaseio.com/v0/showstories.json",
+      "https://hacker-news.firebaseio.com/v0/topstories.json"
+    ],
+    "max_stories": 50,
+    "min_score": 5
+  },
+  "twitter_queries": [
+    "\"I wish there was a tool\" -is:retweet lang:en",
+    "\"why is there no app\" -is:retweet lang:en",
+    "\"I'd pay for\" SaaS -is:retweet lang:en",
+    "\"anyone built\" automation -is:retweet lang:en",
+    "\"wasting hours\" manually -is:retweet lang:en",
+    "\"there has to be a better way\" -is:retweet lang:en"
+  ],
+  "producthunt": {
+    "base_url": "https://www.producthunt.com",
+    "scrape_paths": [
+      "/topics/developer-tools",
+      "/topics/productivity",
+      "/topics/saas",
+      "/topics/no-code"
+    ]
+  },
+  "indiehackers": {
+    "base_url": "https://www.indiehackers.com",
+    "scrape_paths": [
+      "/group/ideas-and-validation",
+      "/group/growth-and-marketing",
+      "/group/product-feedback"
+    ]
+  }
+}
