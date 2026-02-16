@@ -43,68 +43,48 @@ def make_signal_id(source: str, url: str) -> str:
 
 
 class RedditScraper:
-    """Scrapes Reddit using the official API."""
+    """Scrapes Reddit via old.reddit.com JSON endpoints (no API key needed)."""
     
-    BASE_URL = "https://oauth.reddit.com"
-    AUTH_URL = "https://www.reddit.com/api/v1/access_token"
+    BASE_URL = "https://old.reddit.com"
     
-    def __init__(self, client_id: str, client_secret: str, user_agent: str):
-        self.client_id = client_id
-        self.client_secret = client_secret
-        self.user_agent = user_agent
-        self.token = None
-        self.token_expires = 0
+    def __init__(self, client_id: str = "", client_secret: str = "", user_agent: str = ""):
+        self.user_agent = user_agent or "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     
     async def authenticate(self, session: aiohttp.ClientSession):
-        auth = aiohttp.BasicAuth(self.client_id, self.client_secret)
-        data = {"grant_type": "client_credentials"}
-        headers = {"User-Agent": self.user_agent}
-        async with session.post(self.AUTH_URL, auth=auth, data=data, headers=headers) as resp:
-            result = await resp.json()
-            self.token = result.get("access_token")
-            self.token_expires = time.time() + result.get("expires_in", 3600)
-            logger.info("Reddit authenticated")
+        pass  # No auth needed for old.reddit.com
     
     async def search_subreddit(
         self, session: aiohttp.ClientSession, subreddit: str,
         keywords: list[str], time_filter: str = "week", limit: int = 25
     ) -> list[PainSignal]:
-        if not self.token or time.time() > self.token_expires:
-            await self.authenticate(session)
-        
         signals = []
-        headers = {
-            "Authorization": f"Bearer {self.token}",
-            "User-Agent": self.user_agent
-        }
+        headers = {"User-Agent": self.user_agent}
         
-        for keyword in keywords[:5]:  # Limit to 5 keywords per sub to stay within rate limits
-            url = f"{self.BASE_URL}/r/{subreddit}/search"
+        for keyword in keywords[:5]:
+            url = f"{self.BASE_URL}/r/{subreddit}/search.json"
             params = {
                 "q": keyword,
                 "sort": "relevance",
                 "t": time_filter,
                 "limit": limit,
-                "restrict_sr": "true"
+                "restrict_sr": "on"
             }
             
             try:
                 async with session.get(url, headers=headers, params=params) as resp:
                     if resp.status == 429:
-                        retry_after = int(resp.headers.get("Retry-After", 60))
-                        logger.warning(f"Rate limited, sleeping {retry_after}s")
-                        await asyncio.sleep(retry_after)
+                        logger.warning("Reddit rate limited, sleeping 5s")
+                        await asyncio.sleep(5)
                         continue
                     
                     if resp.status != 200:
-                        logger.warning(f"Reddit API error {resp.status} for r/{subreddit}")
+                        logger.warning(f"Reddit scrape error {resp.status} for r/{subreddit}")
                         continue
                     
                     data = await resp.json()
                     for post in data.get("data", {}).get("children", []):
                         p = post["data"]
                         
-                        # Skip low-quality signals
                         if p.get("score", 0) < 2:
                             continue
                         if p.get("removed_by_category"):
@@ -126,7 +106,7 @@ class RedditScraper:
                         )
                         signals.append(signal)
                 
-                await asyncio.sleep(1)  # Rate limit: 1 req/sec
+                await asyncio.sleep(2)  # Be polite
                 
             except Exception as e:
                 logger.error(f"Reddit scrape error r/{subreddit}: {e}")
@@ -136,15 +116,9 @@ class RedditScraper:
     async def get_top_comments(
         self, session: aiohttp.ClientSession, permalink: str, limit: int = 10
     ) -> list[str]:
-        """Get top comments from a post for deeper pain analysis."""
-        if not self.token or time.time() > self.token_expires:
-            await self.authenticate(session)
-        
-        headers = {
-            "Authorization": f"Bearer {self.token}",
-            "User-Agent": self.user_agent
-        }
-        url = f"{self.BASE_URL}{permalink}"
+        """Get top comments from a post via old.reddit.com JSON."""
+        headers = {"User-Agent": self.user_agent}
+        url = f"{self.BASE_URL}{permalink}.json"
         params = {"limit": limit, "sort": "best"}
         
         try:

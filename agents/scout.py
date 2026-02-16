@@ -10,7 +10,7 @@ import asyncio
 from datetime import datetime
 from pathlib import Path
 
-import anthropic
+from openai import OpenAI
 
 from utils.scraper import FoundryScraper
 
@@ -23,8 +23,8 @@ class ScoutAgent:
     def __init__(self, config: dict):
         self.config = config
         self.scraper = FoundryScraper(config)
-        self.client = anthropic.Anthropic(api_key=config["ANTHROPIC_API_KEY"])
-        self.model = config.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+        self.client = OpenAI(api_key=config.get("OPENAI_API_KEY", os.environ.get("OPENAI_API_KEY")))
+        self.model = config.get("OPENAI_MODEL", "gpt-4o-mini")
         
         # Load prompts
         prompts_path = Path(__file__).parent.parent / "config" / "prompts.json"
@@ -98,40 +98,45 @@ class ScoutAgent:
             prompt_config = self.prompts["scout_cluster"]
             
             try:
-                response = self.client.messages.create(
+                response = self.client.chat.completions.create(
                     model=self.model,
                     max_tokens=4096,
-                    system=prompt_config["system"],
-                    messages=[{
-                        "role": "user",
-                        "content": prompt_config["user"].format(signals=batch_text)
-                    }]
+                    messages=[
+                        {"role": "system", "content": prompt_config["system"]},
+                        {
+                            "role": "user",
+                            "content": prompt_config["user"].format(signals=batch_text),
+                        },
+                    ],
                 )
-                
-                # Parse Claude's response
-                response_text = response.content[0].text
-                
+
+                response_text = response.choices[0].message.content
+
                 # Extract JSON from response
                 clusters = self._extract_json(response_text)
                 if clusters:
                     all_clusters.extend(clusters)
-                
-                # Track token usage for cost
-                input_tokens = response.usage.input_tokens
-                output_tokens = response.usage.output_tokens
-                cost = (input_tokens * 0.003 + output_tokens * 0.015) / 1000  # Sonnet pricing
-                logger.info(f"Batch {i//batch_size + 1}: {len(clusters or [])} clusters, cost: ${cost:.4f}")
+
+                # Track token usage for cost (gpt-4o-mini: $0.15/M input, $0.60/M output)
+                input_tokens = response.usage.prompt_tokens
+                output_tokens = response.usage.completion_tokens
+                cost = (input_tokens * 0.15 + output_tokens * 0.60) / 1_000_000
+                logger.info(
+                    f"Batch {i//batch_size + 1}: {len(clusters or [])} clusters, cost: ${cost:.4f}"
+                )
                 
             except Exception as e:
                 logger.error(f"Claude clustering error: {e}")
                 continue
         
-        # Deduplicate clusters by pain title
+        # Deduplicate clusters by pain title (support multiple field names)
         seen_titles = set()
         unique_clusters = []
         for cluster in all_clusters:
-            title = cluster.get("pain_title", "").lower().strip()
-            if title and title not in seen_titles:
+            title = (cluster.get("pain_title") or cluster.get("title") or cluster.get("name") or cluster.get("pain") or "").lower().strip()
+            if not title:
+                unique_clusters.append(cluster)  # keep clusters without titles
+            elif title not in seen_titles:
                 seen_titles.add(title)
                 unique_clusters.append(cluster)
         

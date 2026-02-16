@@ -52,8 +52,8 @@ from utils.telegram import TelegramNotifier
 def load_config() -> dict:
     """Load configuration from environment variables."""
     return {
-        "ANTHROPIC_API_KEY": os.getenv("ANTHROPIC_API_KEY", ""),
-        "CLAUDE_MODEL": os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"),
+        "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY", ""),
+        "OPENAI_MODEL": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         "REDDIT_CLIENT_ID": os.getenv("REDDIT_CLIENT_ID", ""),
         "REDDIT_CLIENT_SECRET": os.getenv("REDDIT_CLIENT_SECRET", ""),
         "REDDIT_USER_AGENT": os.getenv("REDDIT_USER_AGENT", "foundry-scout/1.0"),
@@ -303,8 +303,8 @@ async def main():
     
     # Validate critical config
     if args.mode in ("full", "scout", "analyst", "build", "cron"):
-        if not config.get("ANTHROPIC_API_KEY"):
-            logger.error("ANTHROPIC_API_KEY is required. Set it in config/.env")
+        if not config.get("OPENAI_API_KEY"):
+            logger.error("OPENAI_API_KEY is required. Set it in config/.env")
             sys.exit(1)
     
     if args.mode == "full":

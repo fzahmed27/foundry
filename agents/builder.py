@@ -11,7 +11,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-import anthropic
+from openai import OpenAI
 
 from utils.deployer import Deployer
 
@@ -23,8 +23,8 @@ class BuilderAgent:
     
     def __init__(self, config: dict):
         self.config = config
-        self.client = anthropic.Anthropic(api_key=config["ANTHROPIC_API_KEY"])
-        self.model = config.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+        self.client = OpenAI(api_key=config.get("OPENAI_API_KEY", os.environ.get("OPENAI_API_KEY")))
+        self.model = config.get("OPENAI_MODEL", "gpt-4o-mini")
         self.deployer = Deployer(config)
         self.auto_deploy = config.get("BUILDER_AUTO_DEPLOY", "false").lower() == "true"
         
@@ -122,17 +122,21 @@ class BuilderAgent:
         spec = self._build_spec(opportunity)
         
         try:
-            response = self.client.messages.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
                 max_tokens=8192,
-                system=prompt_config["system"],
-                messages=[{
-                    "role": "user",
-                    "content": prompt_config["user"].format(spec=json.dumps(spec, indent=2))
-                }]
+                messages=[
+                    {"role": "system", "content": prompt_config["system"]},
+                    {
+                        "role": "user",
+                        "content": prompt_config["user"].format(
+                            spec=json.dumps(spec, indent=2)
+                        ),
+                    },
+                ],
             )
-            
-            response_text = response.content[0].text
+
+            response_text = response.choices[0].message.content
             files = self._extract_files(response_text)
             
             if not files:
@@ -142,7 +146,9 @@ class BuilderAgent:
             # Always ensure critical files exist
             files = self._ensure_critical_files(files, spec)
             
-            cost = (response.usage.input_tokens * 0.003 + response.usage.output_tokens * 0.015) / 1000
+            input_tokens = response.usage.prompt_tokens
+            output_tokens = response.usage.completion_tokens
+            cost = (input_tokens * 0.15 + output_tokens * 0.60) / 1_000_000
             logger.info(f"Code generation cost: ${cost:.4f}")
             
             return files
@@ -165,17 +171,21 @@ class BuilderAgent:
         }
         
         try:
-            response = self.client.messages.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
                 max_tokens=4096,
-                system=prompt_config["system"],
-                messages=[{
-                    "role": "user",
-                    "content": prompt_config["user"].format(product=json.dumps(product_info, indent=2))
-                }]
+                messages=[
+                    {"role": "system", "content": prompt_config["system"]},
+                    {
+                        "role": "user",
+                        "content": prompt_config["user"].format(
+                            product=json.dumps(product_info, indent=2)
+                        ),
+                    },
+                ],
             )
-            
-            response_text = response.content[0].text
+
+            response_text = response.choices[0].message.content
             copy = self._extract_json_from_text(response_text)
             
             if copy:

@@ -10,7 +10,7 @@ import asyncio
 from datetime import datetime
 from pathlib import Path
 
-import anthropic
+from openai import OpenAI
 
 logger = logging.getLogger("foundry.analyst")
 
@@ -20,8 +20,8 @@ class AnalystAgent:
     
     def __init__(self, config: dict):
         self.config = config
-        self.client = anthropic.Anthropic(api_key=config["ANTHROPIC_API_KEY"])
-        self.model = config.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+        self.client = OpenAI(api_key=config.get("OPENAI_API_KEY", os.environ.get("OPENAI_API_KEY")))
+        self.model = config.get("OPENAI_MODEL", "gpt-4o-mini")
         
         prompts_path = Path(__file__).parent.parent / "config" / "prompts.json"
         with open(prompts_path) as f:
@@ -94,17 +94,21 @@ class AnalystAgent:
         prompt_config = self.prompts["analyst_validate"]
         
         try:
-            response = self.client.messages.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
                 max_tokens=4096,
-                system=prompt_config["system"],
-                messages=[{
-                    "role": "user",
-                    "content": prompt_config["user"].format(cluster=json.dumps(cluster, indent=2))
-                }]
+                messages=[
+                    {"role": "system", "content": prompt_config["system"]},
+                    {
+                        "role": "user",
+                        "content": prompt_config["user"].format(
+                            cluster=json.dumps(cluster, indent=2)
+                        ),
+                    },
+                ],
             )
-            
-            response_text = response.content[0].text
+
+            response_text = response.choices[0].message.content
             opp = self._extract_json_object(response_text)
             
             if opp:
@@ -134,32 +138,37 @@ class AnalystAgent:
         angle = opportunity.get("our_angle", "")
         
         try:
-            response = self.client.messages.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
                 max_tokens=2048,
-                system="You are a competitive intelligence analyst for micro-SaaS products. Be specific and data-driven.",
-                messages=[{
-                    "role": "user",
-                    "content": (
-                        f"Analyze the competitive landscape for this micro-SaaS opportunity:\n\n"
-                        f"Pain: {name}\n"
-                        f"Our Angle: {angle}\n"
-                        f"Known Competitors: {json.dumps(existing)}\n\n"
-                        f"For each competitor, estimate:\n"
-                        f"1. Monthly revenue (if visible — check their Stripe/pricing page)\n"
-                        f"2. Number of customers (from reviews, social proof)\n"
-                        f"3. Biggest weakness we can exploit\n"
-                        f"4. Their pricing model and price point\n\n"
-                        f"Also identify:\n"
-                        f"5. Any open-source alternatives\n"
-                        f"6. Whether big players (Google, Microsoft, etc.) offer this free\n"
-                        f"7. Recommended pricing to undercut OR differentiate\n\n"
-                        f"Return as JSON."
-                    )
-                }]
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are a competitive intelligence analyst for micro-SaaS products. Be specific and data-driven.",
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Analyze the competitive landscape for this micro-SaaS opportunity:\n\n"
+                            f"Pain: {name}\n"
+                            f"Our Angle: {angle}\n"
+                            f"Known Competitors: {json.dumps(existing)}\n\n"
+                            f"For each competitor, estimate:\n"
+                            f"1. Monthly revenue (if visible — check their Stripe/pricing page)\n"
+                            f"2. Number of customers (from reviews, social proof)\n"
+                            f"3. Biggest weakness we can exploit\n"
+                            f"4. Their pricing model and price point\n\n"
+                            f"Also identify:\n"
+                            f"5. Any open-source alternatives\n"
+                            f"6. Whether big players (Google, Microsoft, etc.) offer this free\n"
+                            f"7. Recommended pricing to undercut OR differentiate\n\n"
+                            f"Return as JSON."
+                        ),
+                    },
+                ],
             )
-            
-            result = self._extract_json_object(response.content[0].text)
+
+            result = self._extract_json_object(response.choices[0].message.content)
             return result or {}
             
         except Exception as e:
